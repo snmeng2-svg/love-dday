@@ -98,15 +98,20 @@
   .edge{
     font-size:13px;color:#9C968F;font-variant-numeric:tabular-nums;letter-spacing:.01em;
   }
-  .track-wrap{position:relative;padding-top:30px;}
+  .track-wrap{position:relative;padding-top:38px;}
   .marker{
-    position:absolute;top:0;display:flex;align-items:center;gap:5px;
+    position:absolute;top:0;left:0;height:38px;display:flex;align-items:center;gap:5px;
+    margin-left:-10px;
     will-change:left;transition:left .5s cubic-bezier(.4,0,.2,1);
     white-space:nowrap;
   }
-  .marker .heart{width:22px;height:22px;flex:none;display:block;}
-  .marker.flip{flex-direction:row-reverse;transform:translateX(-100%);margin-left:11px;}
-  .marker .remain{font-size:14px;color:#7C7670;font-variant-numeric:tabular-nums;}
+  .marker .heart{width:21px;height:21px;flex:none;display:block;}
+  .marker .remain{font-size:13.5px;color:#7C7670;font-variant-numeric:tabular-nums;}
+  .marker.tight{
+    flex-direction:column-reverse;justify-content:flex-end;align-items:center;
+    gap:0;transform:translateX(-50%);margin-left:0;
+  }
+  .marker.tight .remain{margin-bottom:1px;}
   .track{
     position:relative;height:9px;border-radius:99px;background:#E7E3DD;overflow:hidden;
   }
@@ -345,7 +350,7 @@
     for (var i = 0; i < 3; i++) {
       var n = base + i * 100;
       items.push({
-        name: n.toLocaleString("ko-KR") + "일",
+        name: String(n) + "일",
         dateMs: shift(startMs, n - offset),
         remain: n - day,
         today: n === day
@@ -397,14 +402,14 @@
     el.ddayText.textContent = ddayLabel(r.day);
     el.sinceText.textContent = fmtDate(r.startMs);
 
-    el.barFrom.textContent = r.lower.toLocaleString("ko-KR");
-    el.barTo.textContent = r.upper.toLocaleString("ko-KR");
+    el.barFrom.textContent = String(r.lower);
+    el.barTo.textContent = String(r.upper);
     el.barRemain.textContent = remainLabel(r.remain);
     el.fill.style.width = r.percent.toFixed(2) + "%";
     el.track.setAttribute("aria-valuenow", Math.round(r.percent));
 
     el.marker.style.left = r.percent.toFixed(2) + "%";
-    el.marker.classList.toggle("flip", r.percent > 74);
+    el.marker.classList.toggle("tight", r.percent > 74);
 
     var html = "";    for (var i = 0; i < r.items.length; i++) {
       var it = r.items[i];
