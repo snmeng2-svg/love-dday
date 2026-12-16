@@ -67,6 +67,8 @@
   .hero .label{font-size:19px;color:var(--ink-soft);letter-spacing:.01em;font-weight:400;}
   .dday{
     margin:6px 0 2px;
+    height:calc(clamp(64px,19vw,88px) * 1.02);   /* 모드가 바뀌어도 높이가 흔들리지 않게 고정 */
+    display:flex;align-items:center;justify-content:center;
     font-size:clamp(64px,19vw,88px);
     font-weight:400;
     letter-spacing:-.03em;
@@ -74,7 +76,21 @@
     color:#4B4744;
     font-variant-numeric:tabular-nums;
     font-feature-settings:"tnum" 1;
+    white-space:nowrap;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+    touch-action:manipulation;
+    border-radius:14px;
+    transition:font-size .22s cubic-bezier(.4,0,.2,1),opacity .16s ease,transform .16s ease;
   }
+  .dday.ymd{
+    font-size:clamp(26px,8.2vw,37px);
+    letter-spacing:-.01em;
+  }
+  .dday:active{transform:scale(.985);}
+  .dday.swap{opacity:.16;transform:scale(.965);}
+  .dday:focus{outline:none;}
+  .dday:focus-visible{outline:2px solid #F0B6C6;outline-offset:6px;}
+  @media (hover:hover){ .dday{cursor:pointer;} }
   .hero .label2{font-size:19px;color:var(--ink-soft);font-weight:400;}
   .since{
     margin-top:16px;
@@ -215,7 +231,7 @@
 
   <main class="hero">
     <div class="label" id="heroLabel">사랑한지</div>
-    <div class="dday" id="ddayText">D+—</div>
+    <div class="dday" id="ddayText" role="button" tabindex="0" aria-label="날짜 표시 바꾸기">D+—</div>
     <div class="label2">되었어요</div>
     <div class="since"><span class="since-k">시작일</span><span id="sinceText"></span> 부터</div>
   </main>
@@ -325,6 +341,44 @@
     return d.getUTCFullYear() + "." + pad(d.getUTCMonth() + 1) + "." + pad(d.getUTCDate());
   }
   function shift(ms, days) { return ms + days * DAY; }
+  function daysInMonth(y, m) { return new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); }
+
+  /* 시작일에서 months개월 뒤(그 달에 없는 날은 말일로 맞춤) */
+  function addMonthsClamped(startMs, months) {
+    var s = new Date(startMs);
+    var total = s.getUTCFullYear() * 12 + s.getUTCMonth() + months;
+    var y = Math.floor(total / 12);
+    var m = total - y * 12;
+    var d = Math.min(s.getUTCDate(), daysInMonth(y, m));
+    return Date.UTC(y, m, d);
+  }
+
+  /* ── 달력 기준 년·개월·일 ──
+     시작일 = 1일차(inclusive) 설정이면 마지막 '일'에 1을 더해 시작일을 1일로 센다.
+     2014-05-28 → 2026-12-16 = 12년 6개월 18일 + 1일(포함) = 12년 6개월 19일 */
+  function ymdParts(startMs, todayMs, inclusive) {
+    var forward = todayMs >= startMs;
+    var from = forward ? startMs : todayMs;
+    var to = forward ? todayMs : startMs;
+
+    var months = 0, guard = 0;
+    while (addMonthsClamped(from, months + 1) <= to && guard++ < 2400) months++;
+
+    var y = Math.floor(months / 12);
+    var m = months - y * 12;
+    var d = Math.round((to - addMonthsClamped(from, months)) / DAY);
+    if (forward && inclusive) d += 1;
+
+    return { y: y, m: m, d: d, forward: forward };
+  }
+
+  function ymdLabel(p) {
+    var out = [];
+    if (p.y > 0) { out.push(p.y + "년"); out.push(p.m + "개월"); }
+    else if (p.m > 0) { out.push(p.m + "개월"); }
+    out.push(p.d + "일");
+    return (p.forward ? "" : "−") + out.join(" ");
+  }
 
   /* ── 계산 ── */
   function compute(settings, todayMs) {
@@ -395,11 +449,19 @@
   function ddayLabel(day) { return day >= 0 ? "D+" + day : "D" + day; }
   function remainLabel(remain) { return remain === 0 ? "오늘" : "D-" + remain; }
 
+  var ymdMode = false;   // 기본은 D+ 숫자, 탭하면 년·개월·일 (앱을 새로 열면 항상 D+부터)
+
   function render() {
-    var r = compute(cfg, seoulTodayMs());
+    var today = seoulTodayMs();
+    var r = compute(cfg, today);
+    var parts = ymdParts(r.startMs, today, cfg.inclusive);
 
     el.heroLabel.textContent = cfg.label;
-    el.ddayText.textContent = ddayLabel(r.day);
+    el.ddayText.textContent = ymdMode ? ymdLabel(parts) : ddayLabel(r.day);
+    el.ddayText.classList.toggle("ymd", ymdMode);
+    el.ddayText.setAttribute("aria-label", ymdMode
+      ? ymdLabel(parts) + " 되었어요. 누르면 " + ddayLabel(r.day) + " 보기"
+      : ddayLabel(r.day) + " 되었어요. 누르면 " + ymdLabel(parts) + " 보기");
     el.sinceText.textContent = fmtDate(r.startMs);
 
     el.barFrom.textContent = String(r.lower);
@@ -419,6 +481,27 @@
     }
     el.list.innerHTML = html;
   }
+
+  /* ── D+ 숫자 ↔ 년·개월·일 전환 (살짝 흐려졌다 바뀌는 효과) ── */
+  var swapping = false;
+  function toggleView() {
+    if (swapping) return;
+    swapping = true;
+    el.ddayText.classList.add("swap");
+    setTimeout(function () {
+      ymdMode = !ymdMode;
+      render();
+      el.ddayText.classList.remove("swap");
+      setTimeout(function () { swapping = false; }, 180);
+    }, 140);
+  }
+  el.ddayText.addEventListener("click", toggleView);
+  el.ddayText.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+      e.preventDefault();
+      toggleView();
+    }
+  });
 
   /* ── 자정마다 새로 계산 ── */
   function scheduleMidnight() {
@@ -495,7 +578,11 @@
     render: render,
     today: seoulTodayMs,
     parse: parseISODate,
-    getSettings: function () { return Object.assign({}, cfg); }
+    ymd: function (todayMs) { return ymdParts(parseISODate(cfg.start), todayMs || seoulTodayMs(), cfg.inclusive); },
+    label: function (todayMs) { return ymdLabel(ymdParts(parseISODate(cfg.start), todayMs || seoulTodayMs(), cfg.inclusive)); },
+    getSettings: function () { return Object.assign({}, cfg); },
+    isYmd: function () { return ymdMode; },
+    toggle: toggleView
   };
 
   render();
